@@ -18,6 +18,8 @@ def cutlist(panels: list[Panel]) -> pd.DataFrame:
         base = p.name.rstrip("0123456789 ").strip() if p.kind in ("shelf",) else p.name
         if p.kind == "drawer_front":
             base = "חזית מגירה"
+        elif p.kind == "door":
+            base = "דלת"
         elif p.kind == "drawer_part":
             base = "מגירה – " + p.name.split("–")[-1].strip()
         elif p.kind == "side":

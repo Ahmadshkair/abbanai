@@ -6,6 +6,8 @@ from .model import Cabinet, Panel
 DRAWER_GAP = 0.3  # רווח בין חזיתות מגירות (ס"מ)
 DRAWER_BOX_INSET = 2.0  # כמה קצר תיבת המגירה מהעומק הפנימי
 DRAWER_BOX_THICK = 1.6
+DOOR_GAP = 0.3  # רווח סביב הדלתות
+DOOR_MIN_HEIGHT = 10.0
 
 
 def drawers_top(c: Cabinet) -> float:
@@ -38,6 +40,11 @@ def validate(c: Cabinet) -> list[str]:
     if top_drawers > ceiling:
         errs.append("המגירות גבוהות מהחלל הפנימי של הארון.")
 
+    if c.doors not in (0, 1, 2):
+        errs.append("מספר הדלתות חייב להיות 0, 1 או 2.")
+    elif c.doors and ceiling - top_drawers - 2 * DOOR_GAP < DOOR_MIN_HEIGHT:
+        errs.append("אין מספיק מקום לדלתות מעל המגירות.")
+
     hs = sorted(s.height for s in c.shelves)
     for i, h in enumerate(hs, 1):
         if h < top_drawers:
@@ -66,7 +73,8 @@ def build_panels(c: Cabinet) -> list[Panel]:
         P.append(Panel("צוקל", "plinth", t, 3.0, 0, inner_w, t, pl, m))
 
     for i, s in enumerate(sorted(c.shelves, key=lambda s: s.height), 1):
-        P.append(Panel(f"מדף {i}", "shelf", t, 0, s.height, inner_w, inner_d - 1.0, t, m))
+        front = t if c.doors else 0  # עם דלתות המדף נסוג כדי לא להתנגש בהן
+        P.append(Panel(f"מדף {i}", "shelf", t, front, s.height, inner_w, inner_d - 1.0 - front, t, m))
 
     z = pl + t
     box_w = inner_w - 2 * 1.3  # מקום למסילות
@@ -74,17 +82,27 @@ def build_panels(c: Cabinet) -> list[Panel]:
     for i, d in enumerate(c.drawers, 1):
         z += DRAWER_GAP
         fh = d.front_height
-        P.append(Panel(f"חזית מגירה {i}", "drawer_front", t + 0.15, 0, z, inner_w - 0.3, t, fh, m))
+        g = f"drawer{i}"
+        P.append(Panel(f"חזית מגירה {i}", "drawer_front", t + 0.15, 0, z, inner_w - 0.3, t, fh, m, g))
         bh = max(fh - 3.0, 1.0)
         bz = z + 1.5
         bx = t + 1.3
         by = t
         bd = box_d - t
         k = DRAWER_BOX_THICK
-        P.append(Panel(f"מגירה {i} – דופן שמאל", "drawer_part", bx, by, bz, k, bd, bh, m))
-        P.append(Panel(f"מגירה {i} – דופן ימין", "drawer_part", bx + box_w - k, by, bz, k, bd, bh, m))
-        P.append(Panel(f"מגירה {i} – גב", "drawer_part", bx + k, by + bd - k, bz, box_w - 2 * k, k, bh, m))
-        P.append(Panel(f"מגירה {i} – חזית פנימית", "drawer_part", bx + k, by, bz, box_w - 2 * k, k, bh, m))
-        P.append(Panel(f"מגירה {i} – תחתית", "drawer_part", bx + k, by + k, bz, box_w - 2 * k, bd - 2 * k, 0.6, m))
+        P.append(Panel(f"מגירה {i} – דופן שמאל", "drawer_part", bx, by, bz, k, bd, bh, m, g))
+        P.append(Panel(f"מגירה {i} – דופן ימין", "drawer_part", bx + box_w - k, by, bz, k, bd, bh, m, g))
+        P.append(Panel(f"מגירה {i} – גב", "drawer_part", bx + k, by + bd - k, bz, box_w - 2 * k, k, bh, m, g))
+        P.append(Panel(f"מגירה {i} – חזית פנימית", "drawer_part", bx + k, by, bz, box_w - 2 * k, k, bh, m, g))
+        P.append(Panel(f"מגירה {i} – תחתית", "drawer_part", bx + k, by + k, bz, box_w - 2 * k, bd - 2 * k, 0.6, m, g))
         z += fh
+
+    if c.doors:
+        bottom = drawers_top(c) + DOOR_GAP
+        dh = H - t - DOOR_GAP - bottom
+        dw = (inner_w - DOOR_GAP * (c.doors + 1)) / c.doors
+        for i in range(c.doors):
+            name = "דלת" if c.doors == 1 else ("דלת שמאל", "דלת ימין")[i]
+            x = t + DOOR_GAP + i * (dw + DOOR_GAP)
+            P.append(Panel(name, "door", x, 0, bottom, dw, t, dh, m, f"door{i + 1}"))
     return P

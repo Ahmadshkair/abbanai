@@ -46,6 +46,8 @@ with st.sidebar:
     plinth = st.number_input("גובה צוקל (0 = ללא)", 0.0, 30.0, float(c0.plinth), 0.5, key=f"p{v}")
     mats = MATERIALS if c0.material in MATERIALS else MATERIALS + [c0.material]
     material = st.selectbox("חומר", mats, index=mats.index(c0.material), key=f"m{v}")
+    doors = st.selectbox("דלתות", [0, 1, 2], index=[0, 1, 2].index(c0.doors) if c0.doors in (0, 1, 2) else 0,
+                         key=f"do{v}")
 
     st.divider()
     st.header("שמירה וטעינה")
@@ -76,7 +78,7 @@ with left:
 
 cab = Cabinet(
     width=width, height=height, depth=depth, thickness=thickness, back_thickness=back_t,
-    plinth=plinth, material=material,
+    plinth=plinth, material=material, doors=doors,
     shelves=[Shelf(float(x)) for x in shelves_df[SHELF_COL].dropna()],
     drawers=[Drawer(float(x)) for x in drawers_df[DRAWER_COL].dropna()],
 )
@@ -100,8 +102,8 @@ with right:
         if errors:
             st.warning("תקנו את השגיאות כדי לראות את הארון.")
         else:
-            hide = st.multiselect("הסתרת חלקים", ["גב", "דופן", "גג", "חזיתות מגירות"], default=[])
-            kinds = {"גב": {"back"}, "דופן": {"side"}, "גג": {"top"}, "חזיתות מגירות": {"drawer_front"}}
+            hide = st.multiselect("הסתרת חלקים", ["גב", "דופן", "גג", "דלתות", "חזיתות מגירות"], default=[])
+            kinds = {"גב": {"back"}, "דופן": {"side"}, "גג": {"top"}, "חזיתות מגירות": {"drawer_front"}, "דלתות": {"door"}}
             hidden = set().union(*(kinds[h] for h in hide)) if hide else set()
             st.plotly_chart(figure(panels, width, height, depth, hide_kinds=hidden), width="stretch")
     with tabcut:
