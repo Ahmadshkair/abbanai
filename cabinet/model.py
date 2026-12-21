@@ -1,6 +1,8 @@
 """מודל נתונים של ארון. כל המידות בס"מ. צירים: x=רוחב, y=עומק (0=חזית), z=גובה."""
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass, field, fields, asdict
 
 LAYOUTS = ("straight", "L", "U")
@@ -35,10 +37,16 @@ class Panel:
     pivot: tuple[float, float] | None = None  # ציר דלת
     swing: int = 0  # כיוון הפתיחה (+1 / -1)
     slide: tuple[float, float] | None = None  # וקטור שליפה מלא של מגירה
+    thickness: float = 0.0  # עובי הלוח הגולמי
 
     def dims_sorted(self) -> tuple[float, float, float]:
         """(אורך, רוחב, עובי) – מהגדול לקטן."""
-        a, b, c = sorted((self.dx, self.dy, self.dz), reverse=True)
+        sizes = [self.dx, self.dy, self.dz]
+        if self.thickness:  # בפס צר המידה הקטנה אינה העובי
+            sizes.remove(min(sizes, key=lambda s: abs(s - self.thickness)))
+            a, b = sorted(sizes, reverse=True)
+            return round(a, 1), round(b, 1), round(self.thickness, 1)
+        a, b, c = sorted(sizes, reverse=True)
         return round(a, 1), round(b, 1), round(c, 1)
 
 
@@ -75,9 +83,26 @@ class Cabinet:
         d.setdefault("doors", 0)
         d.setdefault("handle", "push")
         d.setdefault("drawer_columns", 99)
-        shelves = [Shelf(float(s["height"])) for s in d.pop("shelves", [])]
-        drawers = [Drawer(float(s["front_height"])) for s in d.pop("drawers", [])]
-        types = {f.name: f.type for f in fields(Cabinet)}
-        cast = {"float": float, "int": int, "bool": bool, "str": str}
-        kw = {k: cast[types[k]](v) if k in types else v for k, v in d.items()}
-        return Cabinet(**kw, shelves=shelves, drawers=drawers)
+        try:
+            shelves = [Shelf(_number(s["height"])) for s in d.pop("shelves", [])]
+            drawers = [Drawer(_number(s["front_height"])) for s in d.pop("drawers", [])]
+            types = {f.name: f.type for f in fields(Cabinet)}
+            cast = {"float": _number, "int": int, "bool": bool, "str": _text}
+            kw = {k: cast[types[k]](v) if k in types else v for k, v in d.items()}
+        except OverflowError as e:
+            raise ValueError("מספר גדול מדי") from e
+        c = Cabinet(**kw, shelves=shelves, drawers=drawers)
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", c.color):
+            raise ValueError("צבע לא תקין")
+        return c
+
+
+def _number(v) -> float:
+    n = float(v)
+    if not math.isfinite(n):
+        raise ValueError("מספר לא תקין")
+    return n
+
+
+def _text(v) -> str:
+    return "".join(ch for ch in str(v) if ch.isprintable())

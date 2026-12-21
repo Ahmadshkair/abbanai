@@ -14,6 +14,7 @@ FILLER = 12.0  # פס מילוי בפינה, כדי שדלתות ומגירות 
 BASE_H, COUNTER_T, UPPER_GAP, UPPER_D = 90.0, 3.0, 50.0, 35.0
 SPLIT_H = 200.0  # גובה החלוקה של ארון גבוה מלוח
 DOOR_MIN_HEIGHT = 10.0
+MIN_DRAWER_FRONT, MIN_DRAWER_INNER = 8.0, 5.0
 DRAWER_BOX_INSET = 2.0
 DRAWER_BOX_THICK = 1.6
 DRAWER_TRAVEL = 0.7
@@ -64,7 +65,7 @@ def _fits(c: Cabinet, b: _Box, h: float) -> bool:
 
 def warnings(c: Cabinet) -> list[str]:
     boxes = _boxes(c)
-    return [f"המדף בגובה {s.height:g} נמצא ברווח בין ארונות ולכן הושמט."
+    return [f"המדף בגובה {s.height:g} נופל על חיבור או רווח בין ארונות ולכן הושמט."
             for s in c.shelves if not any(_fits(c, b, s.height) for b in boxes)]
 
 
@@ -140,9 +141,14 @@ def validate(c: Cabinet) -> list[str]:
         if any(n and s / n < MIN_DOOR for s, n in zip(lengths, counts)):
             errs.append("יותר מדי דלתות לרוחב הזה.")
             return errs
+        if c.layout == "U" and c.doors:  # דלתות הצד נפתחות זו מול זו
+            side = max((b - a) / n for (wall, a, b), n in zip(_segments(c, depth), counts) if wall != "back")
+            if side + HANDLE_OUT + 1 > c.width - 2 * depth:
+                errs.append("הרוחב קטן מדי: דלתות הצד לא יוכלו להיפתח.")
+                return errs
 
-    if any(d.front_height <= 2 for d in c.drawers):
-        errs.append("גובה חזית מגירה חייב להיות מעל 2 ס\"מ.")
+    if any(d.front_height < MIN_DRAWER_FRONT for d in c.drawers):
+        errs.append(f"גובה חזית מגירה חייב להיות לפחות {MIN_DRAWER_FRONT:g} ס\"מ.")
     low = boxes[0]
     ceiling = low.z1 - t
     top_drawers = drawers_top(c)
@@ -158,9 +164,16 @@ def validate(c: Cabinet) -> list[str]:
                 errs.append(f"מדף בגובה {h:g} נמצא בתוך אזור המגירות (מתחת ל-{top_drawers:g}).")
             if h + t > c.height - t:
                 errs.append(f"מדף בגובה {h:g} חורג מהחלל הפנימי (מקסימום {c.height - 2 * t:g}).")
+    else:
+        for h in hs:
+            if _fits(c, low, h) and h < top_drawers:
+                errs.append(f"מדף בגובה {h:g} נמצא בתוך אזור המגירות (מתחת ל-{top_drawers:g}).")
     for a, b in zip(hs, hs[1:]):
         if b - a < t:
             errs.append(f"שני מדפים (בגבהים {a:g} ו-{b:g}) חופפים.")
+    if not errs and any(p.kind == "drawer_part" and p.name.endswith("– גב") and p.dx < MIN_DRAWER_INNER
+                        for p in build_panels(c)):
+        errs.append("התאים צרים מדי למגירות. הפחיתו דלתות או עובי לוח.")
     return errs
 
 
@@ -294,7 +307,8 @@ class _Builder:
         c, t = self.c, self.c.thickness
         out = self.carcass(b, x0, w)
         bottom = b.z0 + b.plinth + t
-        out += self.shelves(b, x0, w, t if n or filler else 0.0)
+        if not filler:  # לתא פינה סגור אין גישה, ולכן אין בו מדפים
+            out += self.shelves(b, x0, w, t if n else 0.0)
         if drawers:
             parts, bottom = self.drawers(b, x0, w)
             out += parts
@@ -361,4 +375,14 @@ def build_panels(c: Cabinet) -> list[Panel]:
             corners.append(("right", 0.0, FILLER, (c.thickness, FILLER - c.thickness)))
         for wall, x, w, filler in corners:
             panels += [_place(p, wall, c, d) for p in builder.module(b, x, w, 0, False, filler)]
+    for p in panels:
+        p.thickness = _thickness(c, p)
     return panels
+
+
+def _thickness(c: Cabinet, p: Panel) -> float:
+    if p.kind == "drawer_part":
+        return 0.6 if p.name.endswith("תחתית") else DRAWER_BOX_THICK
+    special = {"back": c.back_thickness, "countertop": COUNTER_T, "trim": TRIM_T, "mirror": MIRROR_T,
+               "handle": 0.0, "grip": 0.0}
+    return special.get(p.kind, c.thickness)

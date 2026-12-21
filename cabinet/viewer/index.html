@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; overflow: hidden; font-family: "Segoe UI", sans-serif; }
+  #view { position: relative; border-radius: 14px; overflow: hidden; background: #e9e6e1; }
+  canvas { display: block; touch-action: none; }
+  #bar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  button { border: 0; border-radius: 999px; padding: 10px 22px; font: inherit; font-weight: 600; cursor: pointer;
+           background: rgba(255,255,255,.92); color: #2f2a26; box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+  #play { background: #8a5a36; color: #fff; }
+  #hint { position: absolute; top: 10px; right: 14px; font-size: 12px; color: #6d645c; }
+</style>
+<script type="importmap">{"imports": {"three": "./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="view">
+  <div id="hint">גרירה: סיבוב · גלגלת: זום · כפתור ימני: הזזה</div>
+  <div id="bar"><button id="play">▶ נגן</button><button id="reset">איפוס תצוגה</button></div>
+</div>
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>

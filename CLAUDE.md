@@ -1,7 +1,7 @@
 # CLAUDE.md – מעצב ארונות לנגריה
 
 ## על הפרויקט
-אפליקציית Streamlit בעברית לעיצוב ארונות: מידות, מדפים ומגירות, תצוגת תלת-ממד (Plotly), עריכה ידנית ורשימת חיתוך.
+אפליקציית Streamlit בעברית לעיצוב ארונות: מידות, מדפים ומגירות, תצוגת תלת-ממד (Three.js), עריכה ידנית ורשימת חיתוך.
 
 - הרצה: `streamlit run app.py`
 - בדיקות: `python -m pytest -q`
@@ -11,7 +11,8 @@
 - `app.py` – ממשק Streamlit (RTL, עברית).
 - `cabinet/model.py` – מודל נתונים (`Cabinet`, `Shelf`, `Drawer`, `Panel`).
 - `cabinet/builder.py` – ממיר `Cabinet` ללוחות ובודק תקינות. **מקור האמת היחיד לגיאומטריה.**
-- `cabinet/render3d.py` – ציור תלת-ממד.
+- `cabinet/scene.py` – תיאור הסצנה (JSON) לצופה, כולל תנועת דלתות ומגירות.
+- `cabinet/viewer/` – צופה תלת-ממד ב-Three.js (קבצים מקומיים ב-`vendor/`, ללא בנייה).
 - `cabinet/cutlist.py` – רשימת חיתוך וייצוא CSV/Excel.
 - `tests/` – בדיקות.
 

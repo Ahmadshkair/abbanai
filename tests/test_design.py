@@ -173,3 +173,66 @@ def test_scene_motion():
     assert len(drawer) == 6 and len({tuple(p["motion"]["vector"]) for p in drawer}) == 1
     assert drawer[0]["motion"]["vector"][1] < 0
     assert scene["room"]["width"] == 80 and scene["finish"]["name"] == "oak"
+
+
+# ---------- באגים שנמצאו בסקירה ----------
+
+def test_table_input_does_not_follow_edits(monkeypatch):
+    """אם נתוני הקלט של הטבלה משתנים אחרי עריכה, Streamlit מאבד את העריכה הבאה."""
+    import streamlit
+    from streamlit.testing.v1 import AppTest
+
+    seen = []
+
+    def fake_editor(data, **kw):
+        seen.append((kw["key"], data.iloc[:, 0].tolist()))
+        return data + 1
+
+    monkeypatch.setattr(streamlit, "data_editor", fake_editor)
+    app = AppTest.from_file(str(pathlib.Path(__file__).resolve().parents[1] / "app.py")).run(timeout=60)
+    app.run(timeout=60)
+    assert len(seen) == 4 and seen[:2] == seen[2:]
+
+
+def test_two_levels_shelf_cannot_cross_drawers():
+    assert any("מגירות" in e for e in validate(cab(two_levels=True, shelves=[Shelf(40)],
+                                                   drawers=[Drawer(20), Drawer(20)])))
+
+
+@pytest.mark.parametrize("bad", [{"color": "red"}, {"color": None}, {"doors": 1e999}, {"width": float("nan")}])
+def test_bad_upload_is_a_value_error(bad):
+    with pytest.raises(ValueError):
+        Cabinet.from_dict({**cab().to_dict(), **bad})
+
+
+def test_upload_strips_control_characters():
+    assert Cabinet.from_dict({**cab().to_dict(), "material": "a\x01b"}).material == "ab"
+
+
+def test_narrow_u_doors_cannot_open():
+    bad = cab(layout="U", width=165, doors=3, drawers=[], shelves=[])
+    assert any("להיפתח" in e for e in validate(bad))
+    assert validate(cab(layout="U", width=200, doors=3, drawers=[], shelves=[])) == []
+
+
+def test_drawers_too_narrow_for_thick_boards():
+    c = cab(width=45, doors=3, thickness=5, drawer_columns=99, shelves=[])
+    assert any("צרים" in e for e in validate(c))
+
+
+def test_drawer_front_minimum():
+    assert any("מגירה" in e for e in validate(cab(drawers=[Drawer(5)])))
+
+
+def test_cutlist_reports_real_thickness():
+    df = cutlist(build_panels(cab(plinth=1.0, drawers=[Drawer(8)])))
+    assert set(df[df["שם"] == "צוקל"]["עובי (ס\"מ)"]) == {1.8}
+    assert set(df[df["שם"] == "מגירה – דופן ימין"]["עובי (ס\"מ)"]) == {1.6}
+
+
+def test_no_shelves_in_closed_corners():
+    panels = build_panels(cab(layout="L", width=320, shelves=[Shelf(120)]))
+    fillers = of(panels, "filler")
+    for s in of(panels, "shelf"):
+        assert not (s.x < 60 and s.y + s.dy > 0)  # תא הפינה
+    assert fillers
