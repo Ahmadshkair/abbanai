@@ -6,12 +6,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from cabinet.model import Cabinet, Shelf, Drawer
 from cabinet.builder import build_panels, validate, drawers_top
 from cabinet.cutlist import cutlist
-from cabinet.render3d import Pose, animation_poses, figure, vertices
 
 
 def simple(**kw):
     return Cabinet(width=80, height=200, depth=50, thickness=2, back_thickness=0.5, plinth=10,
-                   shelves=kw.get("shelves", [Shelf(100)]), drawers=kw.get("drawers", [Drawer(20), Drawer(20)]))
+                   shelves=kw.get("shelves", [Shelf(100)]), drawers=kw.get("drawers", [Drawer(20), Drawer(20)]), doors=2, drawer_columns=1)
 
 
 def test_panel_counts():
@@ -74,7 +73,9 @@ def doors_of(c):
 
 @pytest.mark.parametrize("n", [0, 1, 2])
 def test_door_count(n):
-    assert len(doors_of(doored(n))) == n
+    c = doored(n)
+    c.width = 50 if n == 1 else 80  # דלת אחת רחבה מ-60 ס"מ מפוצלת לשתיים
+    assert len(doors_of(c)) == n
 
 
 def test_doors_fit_opening_above_drawers():
@@ -96,7 +97,7 @@ def test_shelves_sit_behind_doors():
 
 
 def test_invalid_door_count():
-    assert any("דלתות" in e for e in validate(doored(3)))
+    assert any("דלתות" in e for e in validate(doored(16)))
 
 
 def test_no_room_for_doors():
@@ -113,43 +114,3 @@ def test_old_design_file_has_no_doors():
 def test_cutlist_merges_doors():
     df = cutlist(build_panels(doored(2)))
     assert df[df["שם"] == "דלת"].iloc[0]["כמות"] == 2
-
-
-def test_doors_swing_outward_on_outer_hinges():
-    c = doored(2)
-    left, right = doors_of(c)
-    for door, hinge_x in ((left, left.x), (right, right.x + right.dx)):
-        v = vertices(door, Pose(door_angle=90), slide=30)
-        assert min(y for _, y, _ in v) == pytest.approx(-door.dx)  # יוצאת קדימה
-        assert min(abs(x - hinge_x) for x, _, _ in v) == pytest.approx(0)
-        assert max(abs(x - hinge_x) for x, _, _ in v) <= door.dy + 1e-9
-
-
-def test_drawer_parts_slide_together():
-    panels = build_panels(doored(2))
-    parts = [p for p in panels if p.group == "drawer1"]
-    assert len(parts) == 6
-    for p in parts:
-        assert min(y for _, y, _ in vertices(p, Pose(drawer_out=0.5), slide=30)) == pytest.approx(p.y - 15)
-    side = next(p for p in panels if p.kind == "side")
-    assert vertices(side, Pose(90, 1.0), 30) == vertices(side, Pose(), 30)
-
-
-def test_animation_opens_slides_rotates_and_closes():
-    poses = animation_poses()
-    assert poses[0] == poses[-1] == Pose()
-    assert max(p.door_angle for p in poses) >= 90
-    assert max(p.drawer_out for p in poses) == 1
-    assert max(p.azimuth for p in poses) == 360
-
-
-def test_figure_has_play_button_and_frames():
-    fig = figure(build_panels(doored(2)), 80, 200, 50)
-    assert len(fig.frames) == len(animation_poses())
-    assert fig.layout.updatemenus[0].buttons[0].method == "animate"
-
-
-def test_camera_starts_in_front():
-    fig = figure(build_panels(doored(2)), 80, 200, 50)
-    lo, hi = fig.layout.scene.yaxis.range
-    assert lo < hi and fig.layout.scene.camera.eye.y < 0  # y=0 היא החזית

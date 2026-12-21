@@ -7,16 +7,21 @@ import pandas as pd
 
 from .model import Panel
 
+HARDWARE = {"handle", "grip"}  # פרזול, לא נחתך מלוח
 COLS = ["שם", "אורך (ס\"מ)", "רוחב (ס\"מ)", "עובי (ס\"מ)", "כמות", "חומר"]
 
 
 def cutlist(panels: list[Panel]) -> pd.DataFrame:
     rows: dict[tuple, dict] = {}
     for p in panels:
+        if p.kind in HARDWARE:
+            continue
         a, b, c = p.dims_sorted()
         # מאחדים לפי שם בסיס (ללא מספור) ומידות
-        base = p.name.rstrip("0123456789 ").strip() if p.kind in ("shelf",) else p.name
-        if p.kind == "drawer_front":
+        base = p.name
+        if p.kind == "shelf":
+            base = "מדף"
+        elif p.kind == "drawer_front":
             base = "חזית מגירה"
         elif p.kind == "door":
             base = "דלת"

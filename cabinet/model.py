@@ -1,7 +1,12 @@
 """מודל נתונים של ארון. כל המידות בס"מ. צירים: x=רוחב, y=עומק (0=חזית), z=גובה."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, fields, asdict
+
+LAYOUTS = ("straight", "L", "U")
+STYLES = ("modern", "classic", "minimal")
+HANDLES = ("regular", "integrated", "push")
+FINISHES = ("oak", "walnut", "ash", "painted")
 
 
 @dataclass
@@ -17,7 +22,8 @@ class Drawer:
 @dataclass
 class Panel:
     name: str
-    kind: str  # side, top, bottom, back, plinth, shelf, drawer_front, drawer_part, door
+    kind: str  # side, top, bottom, back, plinth, shelf, drawer_front, drawer_part, door,
+    #           countertop, filler, trim, mirror, handle, grip
     x: float
     y: float
     z: float
@@ -26,6 +32,9 @@ class Panel:
     dz: float
     material: str = ""
     group: str = ""  # חלקים שנעים יחד: drawer1, door1...
+    pivot: tuple[float, float] | None = None  # ציר דלת
+    swing: int = 0  # כיוון הפתיחה (+1 / -1)
+    slide: tuple[float, float] | None = None  # וקטור שליפה מלא של מגירה
 
     def dims_sorted(self) -> tuple[float, float, float]:
         """(אורך, רוחב, עובי) – מהגדול לקטן."""
@@ -35,16 +44,26 @@ class Panel:
 
 @dataclass
 class Cabinet:
-    width: float = 80.0
-    height: float = 200.0
-    depth: float = 50.0
+    width: float = 240.0
+    height: float = 220.0
+    depth: float = 60.0
     thickness: float = 1.8
     back_thickness: float = 0.6
     plinth: float = 8.0
     material: str = "MDF לבן"
-    doors: int = 2  # 0, 1 או 2 דלתות מעל המגירות
-    shelves: list[Shelf] = field(default_factory=lambda: [Shelf(100.0), Shelf(140.0)])
+    doors: int = 5  # דלתות בכל מפלס; 0 = ללא
+    shelves: list[Shelf] = field(default_factory=lambda: [Shelf(100.0), Shelf(160.0)])
     drawers: list[Drawer] = field(default_factory=lambda: [Drawer(20.0), Drawer(20.0)])
+    drawer_columns: int = 2
+    layout: str = "straight"
+    left_length: float = 220.0  # אורך הקיר השמאלי, מהקיר האחורי
+    right_length: float = 220.0
+    two_levels: bool = False
+    style: str = "modern"
+    handle: str = "regular"
+    mirror: bool = False
+    finish: str = "oak"
+    color: str = "#ffffff"  # גוון שמוכפל בטקסטורה; לבן = ללא שינוי
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -52,7 +71,13 @@ class Cabinet:
     @staticmethod
     def from_dict(d: dict) -> "Cabinet":
         d = dict(d)
-        d.setdefault("doors", 0)  # עיצובים שנשמרו לפני שנוספו דלתות
-        shelves = [Shelf(**s) for s in d.pop("shelves", [])]
-        drawers = [Drawer(**s) for s in d.pop("drawers", [])]
-        return Cabinet(**d, shelves=shelves, drawers=drawers)
+        # עיצובים שנשמרו בגרסאות קודמות: ללא דלתות/ידיות, ומגירות לכל הרוחב
+        d.setdefault("doors", 0)
+        d.setdefault("handle", "push")
+        d.setdefault("drawer_columns", 99)
+        shelves = [Shelf(float(s["height"])) for s in d.pop("shelves", [])]
+        drawers = [Drawer(float(s["front_height"])) for s in d.pop("drawers", [])]
+        types = {f.name: f.type for f in fields(Cabinet)}
+        cast = {"float": float, "int": int, "bool": bool, "str": str}
+        kw = {k: cast[types[k]](v) if k in types else v for k, v in d.items()}
+        return Cabinet(**kw, shelves=shelves, drawers=drawers)
