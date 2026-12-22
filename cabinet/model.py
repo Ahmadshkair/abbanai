@@ -5,6 +5,7 @@ import math
 import re
 from dataclasses import dataclass, field, fields, asdict
 
+FURNITURE = ("wardrobe", "dresser")
 LAYOUTS = ("straight", "L", "U")
 STYLES = ("modern", "classic", "minimal")
 HANDLES = ("regular", "integrated", "push")
@@ -72,6 +73,16 @@ class Cabinet:
     mirror: bool = False
     finish: str = "oak"
     color: str = "#ffffff"  # גוון שמוכפל בטקסטורה; לבן = ללא שינוי
+
+    furniture: str = "wardrobe"
+    dresser_columns: int = 2
+    dresser_rows: int = 3
+
+    @staticmethod
+    def dresser(**kw) -> "Cabinet":
+        """שידה: מגירות בלבד, במידות ברירת מחדל נמוכות."""
+        base = dict(furniture="dresser", width=120.0, height=80.0, depth=45.0, doors=0, shelves=[])
+        return Cabinet(**{**base, **kw})
 
     def to_dict(self) -> dict:
         return asdict(self)

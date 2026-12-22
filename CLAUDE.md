@@ -13,6 +13,7 @@
 - `cabinet/builder.py` – ממיר `Cabinet` ללוחות ובודק תקינות. **מקור האמת היחיד לגיאומטריה.**
 - `cabinet/scene.py` – תיאור הסצנה (JSON) לצופה, כולל תנועת דלתות ומגירות.
 - `cabinet/viewer/` – צופה תלת-ממד ב-Three.js (קבצים מקומיים ב-`vendor/`, ללא בנייה).
+- `cabinet/session.py` – טעינת עיצוב ושמירתו לפי סוג רהיט (ארון / שידה).
 - `cabinet/cutlist.py` – רשימת חיתוך וייצוא CSV/Excel.
 - `tests/` – בדיקות.
 

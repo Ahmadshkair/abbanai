@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from .model import FINISHES, HANDLES, LAYOUTS, STYLES, Cabinet, Panel
+from .model import FINISHES, FURNITURE, HANDLES, LAYOUTS, STYLES, Cabinet, Drawer, Panel
 
 SHEET = (280.0, 207.0)  # גודל לוח גולמי
 MAX_DOOR, MIN_DOOR, MAX_DOORS = 60.0, 15.0, 15
@@ -20,6 +20,7 @@ DRAWER_BOX_THICK = 1.6
 DRAWER_TRAVEL = 0.7
 RAIL = 1.3  # מקום למסילה מכל צד
 TRIM_T, MIRROR_T, HANDLE_OUT, GRIP = 0.8, 0.4, 2.5, 3.0
+TOP_OVERHANG = 2.0  # כמה משטח השידה בולט קדימה
 
 
 def _gap(c: Cabinet) -> float:
@@ -64,6 +65,8 @@ def _fits(c: Cabinet, b: _Box, h: float) -> bool:
 
 
 def warnings(c: Cabinet) -> list[str]:
+    if c.furniture == "dresser":
+        return []
     boxes = _boxes(c)
     return [f"המדף בגובה {s.height:g} נופל על חיבור או רווח בין ארונות ולכן הושמט."
             for s in c.shelves if not any(_fits(c, b, s.height) for b in boxes)]
@@ -104,6 +107,8 @@ def split_modules(length: float, doors: int) -> list[tuple[float, int]]:
 
 
 def validate(c: Cabinet) -> list[str]:
+    if c.furniture == "dresser":  # שדות של ארון מוסתרים בשידה ולכן לא נבדקים
+        c = replace(c, doors=0, layout="straight")
     errs: list[str] = []
     t = c.thickness
     for value, lo, hi, label in ((c.width, 20, 1500, "הרוחב"), (c.height, 30, 300, "הגובה"),
@@ -113,11 +118,13 @@ def validate(c: Cabinet) -> list[str]:
             errs.append(f"{label} חייב להיות בין {lo} ל-{hi} ס\"מ.")
     if not 0 <= c.doors <= MAX_DOORS:
         errs.append(f"מספר הדלתות חייב להיות בין 0 ל-{MAX_DOORS}.")
-    if (c.layout not in LAYOUTS or c.style not in STYLES or c.handle not in HANDLES
+    if (c.furniture not in FURNITURE or c.layout not in LAYOUTS or c.style not in STYLES or c.handle not in HANDLES
             or c.finish not in FINISHES or not re.fullmatch(r"#[0-9a-fA-F]{6}", c.color)):
         errs.append("ערך לא מוכר בפריסה, בסגנון, בידית, בגימור או בצבע.")
     if errs:
         return errs
+    if c.furniture == "dresser":
+        return _validate_dresser(c)
     if c.width <= 2 * t + 5:
         errs.append("הרוחב קטן מדי ביחס לעובי הלוח.")
     if c.plinth + 2 * t + 5 >= c.height:
@@ -175,6 +182,52 @@ def validate(c: Cabinet) -> list[str]:
                         for p in build_panels(c)):
         errs.append("התאים צרים מדי למגירות. הפחיתו דלתות או עובי לוח.")
     return errs
+
+
+# ---------- שידה ----------
+
+def _dresser_front(c: Cabinet) -> float:
+    """גובה חזית מגירה כך שהשורות ממלאות את כל הגובה הפנימי."""
+    inner = c.height - c.thickness - c.plinth - c.thickness  # בלי המשטח, הצוקל והתחתית
+    return (inner - _gap(c) * (c.dresser_rows + 1)) / c.dresser_rows
+
+
+def _validate_dresser(c: Cabinet) -> list[str]:
+    errs = []
+    for value, lo, hi, label in ((c.width, 30, 280, "רוחב שידה"), (c.height, 40, 130, "גובה שידה"),
+                                 (c.dresser_columns, 1, 4, "מספר הטורים"), (c.dresser_rows, 2, 6, "מספר השורות")):
+        if not lo <= value <= hi:
+            errs.append(f"{label} חייב להיות בין {lo} ל-{hi}.")
+    if errs:
+        return errs
+    column = c.width / c.dresser_columns
+    if column > MAX_MODULE:
+        errs.append(f"טור רחב מ-{MAX_MODULE:g} ס\"מ. הוסיפו טורים.")
+    elif column - 2 * c.thickness - 2 * RAIL - 2 * DRAWER_BOX_THICK < MIN_DRAWER_INNER:
+        errs.append("הטורים צרים מדי למגירות. הפחיתו טורים.")
+    if _dresser_front(c) < MIN_DRAWER_FRONT:
+        errs.append("המגירות נמוכות מדי. הפחיתו שורות או הגדילו את הגובה.")
+    return errs
+
+
+def _build_dresser(c: Cabinet) -> list[Panel]:
+    t = c.thickness
+    fh = _dresser_front(c)
+    builder = _Builder(replace(c, drawers=[Drawer(fh)] * c.dresser_rows, two_levels=False))
+    box = _Box(0, c.height - t, c.depth, c.plinth, True)
+    w = c.width / c.dresser_columns
+    panels = []
+    for i in range(c.dresser_columns):
+        for p in builder.carcass(box, i * w, w):
+            if p.kind == "top":  # המשטח העליון מחליף את הגג
+                continue
+            if p.kind == "back":
+                p.dz += t
+            panels.append(p)
+        panels += builder.drawers(box, i * w, w)[0]
+    panels.append(Panel("משטח עליון", "top", 0, -TOP_OVERHANG, box.z1, c.width, c.depth + TOP_OVERHANG, t,
+                        c.material))
+    return panels
 
 
 # ---------- בניית תא ----------
@@ -344,6 +397,13 @@ def _place(p: Panel, wall: str, c: Cabinet, d: float) -> Panel:
 
 
 def build_panels(c: Cabinet) -> list[Panel]:
+    panels = _build_dresser(c) if c.furniture == "dresser" else _build_wardrobe(c)
+    for p in panels:
+        p.thickness = _thickness(c, p)
+    return panels
+
+
+def _build_wardrobe(c: Cabinet) -> list[Panel]:
     builder = _Builder(c)
     panels: list[Panel] = []
     for b in _boxes(c):
@@ -375,8 +435,6 @@ def build_panels(c: Cabinet) -> list[Panel]:
             corners.append(("right", 0.0, FILLER, (c.thickness, FILLER - c.thickness)))
         for wall, x, w, filler in corners:
             panels += [_place(p, wall, c, d) for p in builder.module(b, x, w, 0, False, filler)]
-    for p in panels:
-        p.thickness = _thickness(c, p)
     return panels
 
 

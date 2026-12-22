@@ -16,13 +16,14 @@ def _motion(p: Panel) -> dict | None:
 
 def build_scene(c: Cabinet, panels: list[Panel], hidden: set[str] | None = None) -> dict:
     hidden = hidden or set()
+    layout = "straight" if c.furniture == "dresser" else c.layout
     return {
         "parts": [{"name": p.name, "kind": p.kind,
                    "box": [round(v, 2) for v in (p.x, p.y, p.z, p.dx, p.dy, p.dz)],
                    "motion": _motion(p)}
                   for p in panels if p.kind not in hidden],
         "room": {"width": c.width, "height": c.height, "back": c.depth,
-                 "left": c.layout in ("L", "U"), "right": c.layout == "U",
+                 "left": layout in ("L", "U"), "right": layout == "U",
                  "front": min([0.0] + [p.y for p in panels])},
         "finish": {"name": c.finish, "color": c.color},
     }
